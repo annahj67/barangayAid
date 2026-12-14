@@ -16883,28 +16883,10 @@ var EMP = ["Employed", "Self-employed / informal", "Unemployed", "Retired"];
           tick();
         } catch (e) {
           stop();
-          toast("Cannot open the camera. Allow camera access, or scan a photo or type the code.");
+          toast("Cannot open the camera. Please allow camera access to scan QR codes.");
         }
       });
-      var photo = h("input", { type: "file", accept: "image/*" });
-      photo.addEventListener("change", async function() {
-        var f = photo.files && photo.files[0];
-        if (!f) return;
-        try {
-          var bmp = await createImageBitmap(f);
-          canvas.width = bmp.width;
-          canvas.height = bmp.height;
-          cx.drawImage(bmp, 0, 0);
-          var r = decode(cx.getImageData(0, 0, canvas.width, canvas.height));
-          if (r && r.data) lookup(r.data);
-          else toast("No QR code found in that photo.");
-        } catch (e) {
-          toast("Could not read that photo.");
-        }
-        photo.value = "";
-      });
-      
-      openSheet("Scan QR", h("div", { class: "form" }, video, camBtn, field("Or scan from a photo", photo), out));
+      openSheet("Scan QR", h("div", { class: "form" }, video, camBtn, out));
       S.qrStop = stop;
     }
     function peso(n) {
