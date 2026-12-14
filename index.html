@@ -1,5 +1,18 @@
 <!doctype html><html data-theme="light"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<title>Barangay Aid</title><meta name="claude:search" content="Barangay Aid is a mobile app for barangay staff and residents. Residents sign up, apply for aid programs and certificates and track decisions; officials review applications, manage households, programs, events and releases. Resembles a community services portal.">
+<title>Barangay Aid</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+/* PASTE YOUR FIREBASE WEB APP CONFIG HERE (Firebase console > Project settings > Your apps > Web app > Config) */
+window.BARANGAY_FIREBASE = {
+  apiKey: "PASTE_API_KEY",
+  authDomain: "PASTE_PROJECT_ID.firebaseapp.com",
+  projectId: "PASTE_PROJECT_ID",
+  storageBucket: "PASTE_PROJECT_ID.appspot.com",
+  messagingSenderId: "PASTE_SENDER_ID",
+  appId: "PASTE_APP_ID"
+};
+</script><meta name="claude:search" content="Barangay Aid is a mobile app for barangay staff and residents. Residents sign up, apply for aid programs and certificates and track decisions; officials review applications, manage households, programs, events and releases. Resembles a community services portal.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13949,7 +13962,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
             S.canWrite ? h("button", { class: "link", type: "button", onclick: clearSamples, text: "Remove sample records" }) : null
           ));
         }
-        if (S.local) host.append(h("div", { class: "banner", text: "Running on this device. Records are saved in this browser only." }));
+        if (S.local && !S.cloud) host.append(h("div", { class: "banner", text: "Running on this device. Records are saved in this browser only." }));
         if (!S.canWrite) host.append(h("div", { class: "banner", text: "You can view records but not change them. Ask the barangay owner for contributor access." }));
         var pendingN = 0;
         S.ap.forEach(function(a, uid) {
@@ -15647,7 +15660,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
           field("Street or sitio", addr),
           field("Mobile number", phone, "(optional)"),
           field("Email", email, "(optional)"),
-          hhd ? sectNote : sect,
+          hhd ? sectNote : null,
           field("Anything the barangay should know", notes),
           field("ID or proof of address", proofIn, "(optional photo)"),
           proofBox,
@@ -18555,6 +18568,80 @@ var EMP = ["Employed", "Self-employed / informal", "Unemployed", "Retired"];
       state.data = data;
       state.seeded = true;
     }
+    function makeFirebaseDB() {
+      var cfg = window.BARANGAY_FIREBASE;
+      if (!window.firebase || !cfg || !cfg.apiKey || String(cfg.apiKey).indexOf("PASTE") === 0) return null;
+      var fs;
+      try {
+        if (!firebase.apps.length) firebase.initializeApp(cfg);
+        fs = firebase.firestore();
+      } catch (e) {
+        return null;
+      }
+      function clean(d) {
+        return JSON.parse(JSON.stringify(d));
+      }
+      function wrap(ref) {
+        return {
+          id: ref.id,
+          path: ref.path,
+          _r: ref,
+          set: function(d) {
+            return ref.set(clean(d));
+          },
+          update: function(d) {
+            return ref.update(clean(d));
+          },
+          delete: function() {
+            return ref.delete();
+          },
+          get: function() {
+            return ref.get();
+          },
+          onSnapshot: function(next, err) {
+            return ref.onSnapshot(next, err || function() {
+            });
+          }
+        };
+      }
+      return {
+        doc: function(path) {
+          return wrap(fs.doc(path));
+        },
+        collection: function(name) {
+          var c = fs.collection(name);
+          return {
+            doc: function(id) {
+              return wrap(id ? c.doc(id) : c.doc());
+            },
+            onSnapshot: function(next, err) {
+              return c.onSnapshot(next, err || function() {
+              });
+            }
+          };
+        },
+        batch: function() {
+          var b = fs.batch();
+          return {
+            set: function(ref, d) {
+              b.set(ref._r, clean(d));
+              return this;
+            },
+            update: function(ref, d) {
+              b.update(ref._r, clean(d));
+              return this;
+            },
+            delete: function(ref) {
+              b.delete(ref._r);
+              return this;
+            },
+            commit: function() {
+              return b.commit();
+            }
+          };
+        }
+      };
+    }
     function makeLocalDB() {
       var KEY = "barangay-aid-local-v2", mem = null, state = null;
       try {
@@ -18882,7 +18969,9 @@ var EMP = ["Employed", "Self-employed / informal", "Unemployed", "Retired"];
           mount();
           return;
         }
-        db = makeLocalDB();
+        db = makeFirebaseDB();
+        if (db) S.cloud = true;
+        else db = makeLocalDB();
         S.local = true;
         S.user = null;
         S.uid = "local";
