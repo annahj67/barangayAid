@@ -18747,6 +18747,35 @@ var EMP = ["Employed", "Self-employed / informal", "Unemployed", "Retired"];
         }
       };
     }
+    function seedCloud(db) {
+      /* One-time: when the shared Firestore has no config/main yet, fill it with the sample records, then write config/main last as the marker. */
+      db.doc("config/main").get().then(function(snap) {
+        if (snap.exists) return;
+        var st = { seeded: false, data: {} };
+        seedLocal(st);
+        var jobs = [];
+        Object.keys(st.data).forEach(function(col) {
+          if (col === "config") return;
+          Object.keys(st.data[col] || {}).forEach(function(id) {
+            jobs.push([col + "/" + id, st.data[col][id]]);
+          });
+        });
+        var chunks = [];
+        for (var i = 0; i < jobs.length; i += 400) chunks.push(jobs.slice(i, i + 400));
+        return chunks.reduce(function(p, chunk) {
+          return p.then(function() {
+            var b = db.batch();
+            chunk.forEach(function(j) {
+              b.set(db.doc(j[0]), j[1]);
+            });
+            return b.commit();
+          });
+        }, Promise.resolve()).then(function() {
+          return db.doc("config/main").set(st.data.config.main);
+        });
+      }).catch(function() {
+      });
+    }
     async function boot() {
       document.documentElement.style.setProperty("--bg-photo", "url(" + BG_URL + ")");
       var sp = byId("splash");
@@ -18977,6 +19006,7 @@ var EMP = ["Employed", "Self-employed / informal", "Unemployed", "Retired"];
         S.uid = "local";
       }
       S.db = db;
+      if (S.cloud) seedCloud(db);
       if (S.local) db.collection("logins").onSnapshot(function(snap) {
         S.logins.clear();
         snap.docs.forEach(function(d) {
